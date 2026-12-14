@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="logo/shaheen-logo.svg" width="200" height="200" alt="Shaheen Logo" />
+  <img src="logo/shaheen-logo.svg" width="160" alt="Shaheen Logo" />
   <h1>Shaheen</h1>
   <p><strong>Shaheen carries Go to Simurgh.</strong></p>
   <p>Zero-reflection <code>.heen</code> schema compiler, Go 1.27+ code generator, and thin standard-library runtime for <strong>Simurgh Protocol v1.6.0</strong>.</p>
