@@ -1,0 +1,162 @@
+resource user {
+  plural users
+  table users
+  title en: "Users", fa: "کاربران"
+  icon "Users"
+  group en: "Access & System", fa: "دسترسی‌ها و سیستم"
+  order 1
+  default_sort "-id"
+  per_page 15
+  searchable [full_name, email]
+  sortable [id, full_name, created_at]
+  filterable [role, is_active]
+  concurrency updated_at
+
+  permissions {
+    view true
+    insert true
+    edit true
+    delete false
+    export true
+  }
+
+  field id number @pk @readonly @hide(form) {
+    label en: "ID", fa: "شناسه"
+  }
+
+  field full_name string @required @min_len(2) @max_len(120) {
+    label en: "Full Name", fa: "نام و نام خانوادگی"
+    col_width 6
+  }
+
+  field email string @required @unique {
+    label en: "Email", fa: "ایمیل"
+    col_width 6
+    validate {
+      pattern "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+      message en: "Invalid email format", fa: "فرمت ایمیل نامعتبر است"
+    }
+  }
+
+  field role string @required @default("user") {
+    label en: "Role", fa: "نقش"
+    form select
+    display badge
+    options [
+      { value: "admin",  label: en: "Admin",  fa: "مدیر",    color: "purple" },
+      { value: "editor", label: en: "Editor", fa: "ویرایشگر", color: "blue"   },
+      { value: "user",   label: en: "User",   fa: "کاربر",   color: "slate"  }
+    ]
+  }
+
+  field is_active boolean @default(true) {
+    label en: "Active", fa: "فعال"
+    form switch
+    display boolean_icon
+  }
+
+  field created_at datetime @readonly @hide(form) {
+    label en: "Created At", fa: "تاریخ ایجاد"
+    calendar jalali
+  }
+
+  field updated_at datetime @readonly @hide(form) {
+    label en: "Updated At", fa: "آخرین ویرایش"
+    calendar jalali
+  }
+}
+
+resource news_item {
+  plural news
+  table news_items
+  title en: "News & Articles", fa: "اخبار و مقالات"
+  icon "Newspaper"
+  group en: "Content Management", fa: "مدیریت محتوا"
+  order 2
+  default_sort "-id"
+  per_page 10
+  searchable [title, content]
+  sortable [id, title, publish_date, updated_at]
+  filterable [published, author_id]
+  concurrency updated_at
+
+  audit {
+    created_by created_by
+    updated_by updated_by
+    created_at created_at
+    updated_at updated_at
+  }
+
+  permissions {
+    view true
+    insert true
+    edit true
+    delete true
+    export true
+  }
+
+  field id number @pk @readonly @hide(form) {
+    label en: "ID", fa: "شناسه"
+  }
+
+  field title string @required @min_len(4) @max_len(200) {
+    label en: "Title", fa: "عنوان خبر"
+  }
+
+  field author_id relation @required {
+    label en: "Author", fa: "نویسنده"
+    form relation_select
+    relation {
+      resource user
+      cardinality many_to_one
+      value_field id
+      label_field full_name
+      search_param "search"
+      debounce_ms 250
+      per_page 20
+    }
+  }
+
+  field cover_image file @nullable {
+    label en: "Cover Image", fa: "تصویر شاخص"
+    form image_single
+    display thumbnail
+    upload {
+      extensions ["jpg", "jpeg", "png", "webp"]
+      max_size_mb 5
+    }
+  }
+
+  field content string @nullable @accordion @hide(table) {
+    label en: "Content", fa: "متن خبر"
+    form wysiwyg
+  }
+
+  field published boolean @default(false) {
+    label en: "Published", fa: "منتشر شده"
+    form switch
+    display boolean_icon
+  }
+
+  field publish_date datetime @nullable {
+    label en: "Publish Date", fa: "تاریخ انتشار"
+    calendar jalali
+    depends_on published == true
+  }
+
+  field created_by number @readonly @hide(table, form) {
+    label en: "Created By", fa: "ایجادکننده"
+  }
+
+  field updated_by number @readonly @hide(table, form) {
+    label en: "Updated By", fa: "ویرایشگر"
+  }
+
+  field created_at datetime @readonly @hide(form) {
+    label en: "Created At", fa: "زمان ایجاد"
+  }
+
+  field updated_at datetime @readonly @hide(form) {
+    label en: "Updated At", fa: "آخرین به‌روزرسانی"
+  }
+}

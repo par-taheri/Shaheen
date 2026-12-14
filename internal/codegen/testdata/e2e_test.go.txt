@@ -1,0 +1,262 @@
+package admin_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/http/httptest"
+	"slices"
+	"strings"
+	"testing"
+
+	"example.com/e2etest/admin"
+	"github.com/par-taheri/shaheen"
+)
+
+type memUserStore struct {
+	nextID      int64
+	rows        []admin.User
+	lookupCalls int
+}
+
+func (s *memUserStore) List(_ context.Context, p shaheen.ListParams) ([]admin.User, int64, error) {
+	return slices.Clone(s.rows), int64(len(s.rows)), nil
+}
+func (s *memUserStore) Get(_ context.Context, id int64) (admin.User, error) {
+	for _, r := range s.rows {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return admin.User{}, shaheen.NewNotFoundError("user not found")
+}
+func (s *memUserStore) Create(_ context.Context, rec admin.User) (admin.User, error) {
+	s.nextID++
+	rec.ID = s.nextID
+	s.rows = append(s.rows, rec)
+	return rec, nil
+}
+func (s *memUserStore) Update(_ context.Context, id int64, rec admin.User) (admin.User, error) {
+	for i := range s.rows {
+		if s.rows[i].ID == id {
+			rec.ID = id
+			s.rows[i] = rec
+			return rec, nil
+		}
+	}
+	return admin.User{}, shaheen.NewNotFoundError("user not found")
+}
+func (s *memUserStore) Delete(_ context.Context, id int64) error { return nil }
+func (s *memUserStore) Exists(_ context.Context, field string, value any, excludeID *int64) (bool, error) {
+	for _, r := range s.rows {
+		if excludeID != nil && r.ID == *excludeID {
+			continue
+		}
+		if field == "email" && r.Email == value.(string) {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+func (s *memUserStore) LookupFullNameByID(_ context.Context, keys []int64) (map[int64]string, error) {
+	s.lookupCalls++
+	out := make(map[int64]string, len(keys))
+	for _, k := range keys {
+		for _, r := range s.rows {
+			if r.ID == k {
+				out[k] = r.FullName
+			}
+		}
+	}
+	return out, nil
+}
+
+type memNewsStore struct {
+	nextID int64
+	rows   []admin.NewsItem
+}
+
+func (s *memNewsStore) List(_ context.Context, p shaheen.ListParams) ([]admin.NewsItem, int64, error) {
+	var out []admin.NewsItem
+	for _, r := range s.rows {
+		include := true
+		for _, flt := range p.Filters {
+			if flt.Field == "published" && flt.Value == "true" && !r.Published {
+				include = false
+			}
+		}
+		if include {
+			out = append(out, r)
+		}
+	}
+	if p.Sort.Field == "id" && p.Sort.Desc {
+		slices.Reverse(out)
+	}
+	return out, int64(len(out)), nil
+}
+func (s *memNewsStore) Get(_ context.Context, id int64) (admin.NewsItem, error) {
+	for _, r := range s.rows {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return admin.NewsItem{}, shaheen.NewNotFoundError("news not found")
+}
+func (s *memNewsStore) Create(_ context.Context, rec admin.NewsItem) (admin.NewsItem, error) {
+	s.nextID++
+	rec.ID = s.nextID
+	s.rows = append(s.rows, rec)
+	return rec, nil
+}
+func (s *memNewsStore) Update(_ context.Context, id int64, rec admin.NewsItem) (admin.NewsItem, error) {
+	for i := range s.rows {
+		if s.rows[i].ID == id {
+			rec.ID = id
+			s.rows[i] = rec
+			return rec, nil
+		}
+	}
+	return admin.NewsItem{}, shaheen.NewNotFoundError("news not found")
+}
+func (s *memNewsStore) Delete(_ context.Context, id int64) error { return nil }
+func (s *memNewsStore) Exists(_ context.Context, _ string, _ any, _ *int64) (bool, error) {
+	return false, nil
+}
+
+func TestE2EHTTPWorkflow(t *testing.T) {
+	users := &memUserStore{}
+	news := &memNewsStore{}
+	var afterCreatedCount int
+
+	h := admin.NewHandler(
+		admin.Stores{User: users, NewsItem: news},
+		admin.WithActorExtractor(func(_ *http.Request) (shaheen.Actor, error) {
+			return shaheen.Actor{ID: "7", Role: "admin"}, nil
+		}),
+		admin.WithNewsItemHooks(admin.NewsItemHooks{
+			AfterCreate: func(_ context.Context, _ admin.NewsItem) error {
+				afterCreatedCount++
+				return nil
+			},
+		}),
+		admin.WithUploadHandler(shaheen.UploadHandlerFunc(func(_ context.Context, req shaheen.UploadRequest) (shaheen.UploadData, error) {
+			return shaheen.UploadData{URL: "/files/" + req.Filename, FileName: req.Filename, Size: req.Size, MIMEType: req.MIMEType}, nil
+		})),
+	)
+	srv := httptest.NewServer(h)
+	defer srv.Close()
+
+	// 1. Schema endpoint
+	res, err := http.Get(srv.URL + "/api/admin/schema")
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("GET /schema failed: err=%v status=%v", err, res)
+	}
+	var schemaMap map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&schemaMap); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if schemaMap["$schema_version"] != "1.6.0" {
+		t.Fatalf("$schema_version = %v", schemaMap["$schema_version"])
+	}
+
+	// 2. Create user + unique check
+	res, err = http.Post(srv.URL+"/api/admin/users", "application/json", strings.NewReader(`{"full_name":"Parham Taheri","email":"parham@example.com"}`))
+	if err != nil || res.StatusCode != 201 {
+		t.Fatalf("POST /users failed: err=%v status=%d", err, res.StatusCode)
+	}
+	res.Body.Close()
+
+	res, err = http.Post(srv.URL+"/api/admin/users", "application/json", strings.NewReader(`{"full_name":"Clone","email":"parham@example.com"}`))
+	if err != nil || res.StatusCode != 422 {
+		t.Fatalf("duplicate email expected 422, got err=%v status=%d", err, res.StatusCode)
+	}
+	res.Body.Close()
+
+	// 3. Create 2 news items (verifies audit injection + hooks)
+	for _, payload := range []string{
+		`{"title":"First Post","author_id":1,"published":true}`,
+		`{"title":"Second Post","author_id":1,"published":true}`,
+	} {
+		r, err := http.Post(srv.URL+"/api/admin/news", "application/json", strings.NewReader(payload))
+		if err != nil || r.StatusCode != 201 {
+			t.Fatalf("POST /news failed: err=%v status=%d", err, r.StatusCode)
+		}
+		r.Body.Close()
+	}
+	if afterCreatedCount != 2 || news.rows[0].CreatedBy != 7 {
+		t.Fatalf("hooks/audit failed: afterCreated=%d createdBy=%d", afterCreatedCount, news.rows[0].CreatedBy)
+	}
+
+	// 4. List news with batch relation hydration (must invoke LookupFullNameByID ONCE for 2 rows)
+	users.lookupCalls = 0
+	res, err = http.Get(srv.URL + "/api/admin/news?page=1&per_page=10&sort=-id&filter[published]=true")
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("GET /news failed: err=%v status=%d", err, res.StatusCode)
+	}
+	var listResp struct {
+		Success bool `json:"success"`
+		Data    []struct {
+			ID              int64  `json:"id"`
+			Title           string `json:"title"`
+			AuthorIDDisplay string `json:"author_id_display"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&listResp); err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if len(listResp.Data) != 2 || listResp.Data[0].AuthorIDDisplay != "Parham Taheri" || users.lookupCalls != 1 {
+		t.Fatalf("batch hydration mismatch: data=%+v lookupCalls=%d", listResp.Data, users.lookupCalls)
+	}
+
+	// 5. Partial update via PATCH preserving published=true
+	reqPatch, _ := http.NewRequest(http.MethodPatch, srv.URL+"/api/admin/news/1", strings.NewReader(`{"title":"Updated First"}`))
+	reqPatch.Header.Set("Content-Type", "application/json")
+	res, err = http.DefaultClient.Do(reqPatch)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("PATCH /news/1 failed: err=%v status=%d", err, res.StatusCode)
+	}
+	res.Body.Close()
+	if !news.rows[0].Published || news.rows[0].Title != "Updated First" {
+		t.Fatalf("partial update corrupted row: %+v", news.rows[0])
+	}
+
+	// 6. Stale OCC PUT -> 409 CONCURRENCY_CONFLICT with server_data & data
+	reqOCC, _ := http.NewRequest(http.MethodPut, srv.URL+"/api/admin/news/1", strings.NewReader(`{"title":"Stale Write"}`))
+	reqOCC.Header.Set("Content-Type", "application/json")
+	reqOCC.Header.Set("If-Match", "1999-01-01T00:00:00Z")
+	res, err = http.DefaultClient.Do(reqOCC)
+	if err != nil || res.StatusCode != 409 {
+		t.Fatalf("stale OCC expected 409, got err=%v status=%d", err, res.StatusCode)
+	}
+	var occBody map[string]any
+	_ = json.NewDecoder(res.Body).Decode(&occBody)
+	res.Body.Close()
+	errObj := occBody["error"].(map[string]any)
+	if errObj["code"] != "CONCURRENCY_CONFLICT" || errObj["server_data"] == nil || occBody["data"] == nil {
+		t.Fatalf("unexpected 409 OCC body: %+v", occBody)
+	}
+
+	// 7. Forbidden delete when permissions.delete = false
+	reqDel, _ := http.NewRequest(http.MethodDelete, srv.URL+"/api/admin/users/1", nil)
+	res, err = http.DefaultClient.Do(reqDel)
+	if err != nil || res.StatusCode != 403 {
+		t.Fatalf("DELETE /users/1 expected 403, got err=%v status=%d", err, res.StatusCode)
+	}
+	res.Body.Close()
+
+	// 8. Multipart upload endpoint
+	var mpBuf bytes.Buffer
+	mw := multipart.NewWriter(&mpBuf)
+	fw, _ := mw.CreateFormFile("file", "cover.png")
+	_, _ = fw.Write([]byte("png-bytes"))
+	_ = mw.Close()
+	res, err = http.Post(srv.URL+"/api/admin/uploads", mw.FormDataContentType(), &mpBuf)
+	if err != nil || res.StatusCode != 200 {
+		t.Fatalf("POST /uploads failed: err=%v status=%d", err, res.StatusCode)
+	}
+	res.Body.Close()
+}

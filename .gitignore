@@ -1,0 +1,87 @@
+# ------------------------------------------------------------------------------
+# Shaheen (Simurgh Protocol Go Adapter) - Git Ignore Rules
+# ------------------------------------------------------------------------------
+
+# AI Assistants, Skills & Local Agent Tooling
+.agent/
+.agents/
+.claude/
+agent/
+.gemini/
+.cursor/
+.windsurf/
+.copilot/
+.aider*
+.continue/
+.supermaven/
+skills-lock.json
+*.chat
+*.prompt
+AGENTS.md
+SOUL.md
+SKILLS_INDEX.md
+structure.md
+CLAUDE.md
+GEMINI.md
+worksdone/
+
+# Binaries, Builds & Packaging
+/bin/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+cover.out
+coverage.html
+*.prof
+go.work
+go.work.sum
+
+# Secrets, Environment & Credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+*.pfx
+
+# Runtime Logs, Errors & Temp Files
+*.log
+*.err
+*.error
+*.errors
+*.crash
+*.stackdump
+*.dump
+error.txt
+errors.txt
+stderr.txt
+core
+core.*
+/logs/
+/tmp/
+*.tmp
+*.bak
+*~
+
+# IDE & Editor Configurations
+.idea/
+.vscode/
+*.swp
+*.swo
+*.sublime-workspace
+*.sublime-project
+
+# OS Metadata
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
