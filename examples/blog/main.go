@@ -1,12 +1,13 @@
 // Command blog demonstrates a runnable Go service powered by code generated from
-// .heen schemas and mounted on stdlib net/http for Simurgh Panel v1.6.0.
+// .heen schemas, serving both the Simurgh Protocol v1.6.0 API and the embedded
+// Simurgh Panel frontend bundle via shaheen/ui.
 //
 //go:generate go run ../../cmd/shaheen generate -in ./schemas -out ./admin
 package main
 
 import (
 	"context"
-	"fmt"
+	"encoding/json"
 	"io"
 	"log"
 	"net/http"
@@ -17,9 +18,18 @@ import (
 
 	"github.com/par-taheri/shaheen"
 	"github.com/par-taheri/shaheen/examples/blog/admin"
+	simurghui "github.com/par-taheri/shaheen/ui"
 )
 
+const demoSessionCookie = "shaheen_demo_session"
+
 func main() {
+	addr := ":8080"
+	log.Printf("Shaheen blog example listening on http://localhost%s/admin (API schema: http://localhost%s/api/admin/schema)", addr, addr)
+	log.Fatal(http.ListenAndServe(addr, newMux()))
+}
+
+func newMux() http.Handler {
 	now := time.Now().UTC()
 	users := &memoryUserStore{
 		nextID: 2,
@@ -61,7 +71,7 @@ func main() {
 			NewsItem: news,
 		},
 		admin.WithActorExtractor(func(r *http.Request) (shaheen.Actor, error) {
-			// Replace with your session/JWT authentication middleware in production.
+			// Replace with your production session/JWT authentication check.
 			return shaheen.Actor{ID: "1", Role: "admin"}, nil
 		}),
 		admin.WithNewsItemHooks(admin.NewsItemHooks{
@@ -81,16 +91,69 @@ func main() {
 		})),
 	)
 
+	uiHandler, err := shaheen.NewUIHandler(simurghui.DistFS(), admin.SchemaScriptTag(), shaheen.UIOptions{
+		Title: "Shaheen Blog Admin",
+	})
+	if err != nil {
+		log.Fatalf("init Simurgh UI handler: %v", err)
+	}
+
 	mux := http.NewServeMux()
+	registerDemoAuth(mux)
 	mux.Handle("/api/admin/", adminHandler)
-	mux.HandleFunc("GET /", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		_, _ = fmt.Fprintf(w, "<!doctype html><html><head><title>Shaheen Blog Example</title></head><body>\n%s\n</body></html>\n", admin.SchemaScriptTag())
+	mux.Handle("/", uiHandler)
+	return mux
+}
+
+func registerDemoAuth(mux *http.ServeMux) {
+	demoUser := map[string]any{
+		"id":        1,
+		"full_name": "Parham Taheri",
+		"email":     "parham@example.com",
+		"avatar":    "/simurgh-logo.svg",
+		"role":      "admin",
+	}
+
+	mux.HandleFunc("POST /api/admin/auth/login", func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		http.SetCookie(w, &http.Cookie{
+			Name:     demoSessionCookie,
+			Value:    "logged_in",
+			Path:     "/",
+			HttpOnly: true,
+		})
+		_ = shaheen.WriteJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"user":    demoUser,
+		})
 	})
 
-	addr := ":8080"
-	log.Printf("Shaheen blog example listening on http://localhost%s", addr)
-	log.Fatal(http.ListenAndServe(addr, mux))
+	mux.HandleFunc("GET /api/admin/auth/me", func(w http.ResponseWriter, r *http.Request) {
+		c, err := r.Cookie(demoSessionCookie)
+		if err != nil || c.Value != "logged_in" {
+			shaheen.WriteError(w, shaheen.NewUnauthorizedError("Authentication required"))
+			return
+		}
+		_ = shaheen.WriteJSON(w, http.StatusOK, map[string]any{
+			"success": true,
+			"user":    demoUser,
+		})
+	})
+
+	mux.HandleFunc("POST /api/admin/auth/logout", func(w http.ResponseWriter, _ *http.Request) {
+		http.SetCookie(w, &http.Cookie{
+			Name:     demoSessionCookie,
+			Value:    "",
+			Path:     "/",
+			MaxAge:   -1,
+			HttpOnly: true,
+		})
+		_ = shaheen.WriteJSON(w, http.StatusOK, shaheen.MessageResponse{
+			Success: true,
+			Message: "Logged out successfully",
+		})
+	})
 }
 
 type memoryUserStore struct {

@@ -21,7 +21,7 @@ func TestZeroRuntimeReflect(t *testing.T) {
 	}
 	files = append(files, rootFiles...)
 
-	for _, dir := range []string{"internal", "cmd", "examples"} {
+	for _, dir := range []string{"internal", "cmd", "examples", "ui"} {
 		err = filepath.WalkDir(dir, func(path string, d fs.DirEntry, walkErr error) error {
 			if walkErr != nil {
 				return walkErr

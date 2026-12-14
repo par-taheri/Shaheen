@@ -113,6 +113,31 @@ h := admin.NewHandler(
 
 ---
 
+## Serving Embedded Simurgh Panel UI (`shaheen/ui`)
+
+The optional zero-dependency `github.com/par-taheri/shaheen/ui` sub-module embeds the built Simurgh Panel v1.6.0 frontend (`index.html`, `simurgh-logo.svg`, `assets/scripts.js`, `assets/style.css`), kept up to date automatically via [`.github/workflows/sync-simurgh-ui.yml`](.github/workflows/sync-simurgh-ui.yml).
+
+```bash
+go get github.com/par-taheri/shaheen/ui
+```
+
+```go
+import (
+    "github.com/par-taheri/shaheen"
+    simurghui "github.com/par-taheri/shaheen/ui"
+)
+
+uiHandler, err := shaheen.NewUIHandler(simurghui.DistFS(), admin.SchemaScriptTag(), shaheen.UIOptions{
+    Title: "My Simurgh Admin",
+})
+
+mux := http.NewServeMux()
+mux.Handle("/api/admin/", adminHandler)
+mux.Handle("/", uiHandler) // Serves /admin, /admin/*, /assets/*, and embedded schema
+```
+
+---
+
 ## CLI Reference & Example
 
 ```bash
@@ -126,10 +151,11 @@ go tool shaheen generate -in ./schemas -out ./internal/admin -sql postgres
 go tool shaheen version
 ```
 
-Run the included bilingual multi-file example in [`examples/blog`](examples/blog):
+Run the included bilingual multi-file example in [`examples/blog`](examples/blog) (with live embedded Simurgh Panel UI at `http://localhost:8080/admin`):
 
 ```bash
-go run ./examples/blog
+cd examples/blog
+go run .
 ```
 
 ---

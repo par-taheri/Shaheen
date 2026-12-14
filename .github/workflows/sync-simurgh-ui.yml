@@ -1,0 +1,81 @@
+name: Sync Simurgh Panel UI
+
+on:
+  workflow_dispatch:
+    inputs:
+      simurgh_ref:
+        description: "Git ref (branch, tag, or SHA) in par-taheri/Simurgh to build from"
+        required: false
+        default: "main"
+  repository_dispatch:
+    types: [simurgh-updated]
+  schedule:
+    - cron: "0 3 * * 0"
+
+permissions:
+  contents: write
+
+jobs:
+  sync-ui:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Shaheen
+        uses: actions/checkout@v4
+
+      - name: Checkout Simurgh
+        id: simurgh
+        uses: actions/checkout@v4
+        with:
+          repository: par-taheri/Simurgh
+          ref: ${{ inputs.simurgh_ref || 'main' }}
+          path: _simurgh
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: _simurgh/package-lock.json
+
+      - name: Build Simurgh Panel dist
+        working-directory: _simurgh
+        run: |
+          npm ci
+          npm run build
+
+      - name: Sync built assets into ui/dist
+        shell: bash
+        run: |
+          rm -rf ui/dist
+          mkdir -p ui/dist/assets
+          cp _simurgh/dist/index.html ui/dist/index.html
+          cp _simurgh/dist/simurgh-logo.svg ui/dist/simurgh-logo.svg
+          cp _simurgh/dist/assets/scripts.js ui/dist/assets/scripts.js
+          cp _simurgh/dist/assets/style.css ui/dist/assets/style.css
+          printf '%s\n' "${{ steps.simurgh.outputs.commit }}" > ui/dist/SIMURGH_COMMIT
+          rm -rf _simurgh
+
+      - name: Setup Go 1.27
+        uses: actions/setup-go@v5
+        with:
+          go-version: "1.27"
+
+      - name: Test ui sub-module
+        working-directory: ui
+        run: |
+          go vet ./...
+          go test -v ./...
+
+      - name: Commit and push updated ui/dist
+        shell: bash
+        run: |
+          if [ -z "$(git status --porcelain ui/dist)" ]; then
+            echo "Simurgh UI dist is already up to date."
+            exit 0
+          fi
+          SHORT_SHA="$(cut -c1-7 ui/dist/SIMURGH_COMMIT)"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ui/dist
+          git commit -m "chore(ui): sync Simurgh Panel dist (${SHORT_SHA})"
+          git push

@@ -9,9 +9,9 @@ system {
   title en: "Shaheen Blog Admin", fa: "پنل مدیریت وبلاگ شاهین"
   subtitle en: "Zero-Reflection Simurgh Backend in Go", fa: "بک‌اند سیمرغ در Go بدون Reflection"
   logo_url "/simurgh-logo.svg"
-  default_locale "fa"
-  supported_locales ["fa", "en"]
-  direction rtl
+  default_locale "en"
+  supported_locales ["en", "fa"]
+  direction ltr
 
   endpoints {
     upload "/api/admin/uploads"
