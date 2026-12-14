@@ -8,6 +8,7 @@
   [![Simurgh Protocol](https://img.shields.io/badge/Simurgh_Protocol-v1.6.0-00A5D9.svg?style=flat-square)](https://github.com/par-taheri/Simurgh)
   [![Zero Reflection](https://img.shields.io/badge/Reflection-Zero-121B2E.svg?style=flat-square)](#architecture-highlights)
   [![Zero Dependencies](https://img.shields.io/badge/Dependencies-Stdlib_Only-10b981.svg?style=flat-square)](#architecture-highlights)
+  [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg?style=flat-square)](LICENSE)
 </div>
 
 Instead of inspecting Go structs at runtime via `reflect` or locking your service into a specific web router or ORM, Shaheen compiles declarative `.heen` files at build time into deterministic, `gofmt`-formatted Go code and a pre-compiled Simurgh JSON manifest.
@@ -140,3 +141,9 @@ go vet ./...
 go test -count=1 -cover ./...
 go test -bench=Benchmark -benchmem -run=NONE ./...
 ```
+
+---
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
