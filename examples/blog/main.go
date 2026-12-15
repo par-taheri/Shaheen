@@ -71,7 +71,7 @@ func newMux() http.Handler {
 			NewsItem: news,
 		},
 		admin.WithActorExtractor(func(r *http.Request) (shaheen.Actor, error) {
-			// Replace with your production session/JWT authentication check.
+			// Demo static actor for local development.
 			return shaheen.Actor{ID: "1", Role: "admin"}, nil
 		}),
 		admin.WithNewsItemHooks(admin.NewsItemHooks{

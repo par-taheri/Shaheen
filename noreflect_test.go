@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// TestZeroRuntimeReflect enforces AGENTS.md's hard zero-reflection invariant:
-// non-test files in package shaheen and internal/* must never import "reflect".
+// TestZeroRuntimeReflect verifies that non-test Go files never import "reflect".
 func TestZeroRuntimeReflect(t *testing.T) {
 	t.Parallel()
 
